@@ -106,13 +106,19 @@ struct GalleryCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             CachedAsyncImage(url: AppConfig.resolveAsset(item.imageUrl)) { img in
-                img.resizable().scaledToFill()
+                // GeometryReader 强制锁定尺寸，横版/竖版图都不会溢出格子
+                GeometryReader { geo in
+                    img.resizable().scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
+                }
             } placeholder: {
                 ZStack {
                     RoundedRectangle(cornerRadius: 14)
                         .fill(Color.brandSecondary.opacity(0.10))
                     ProgressView()
                 }
+                .frame(height: 150)
             }
             .frame(height: 150)
             .clipShape(RoundedRectangle(cornerRadius: 14))

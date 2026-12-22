@@ -213,12 +213,17 @@ struct CharacterCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             CachedAsyncImage(url: character.avatarURL) { img in
-                img.resizable().scaledToFill()
+                GeometryReader { geo in
+                    img.resizable().scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
+                }
             } placeholder: {
                 ZStack {
                     Rectangle().fill(Color.brandGradient.opacity(0.25))
                     Text("🎭").font(.system(size: 34))
                 }
+                .frame(height: 130)
             }
             .frame(height: 130)
             .clipShape(RoundedRectangle(cornerRadius: 14))
