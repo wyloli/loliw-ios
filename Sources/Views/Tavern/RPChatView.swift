@@ -20,7 +20,7 @@ struct RPChatView: View {
             if model.isStreaming { statusBar }
             inputBar
         }
-        .background(Theme.lightBackground(for: state.site))
+        .background(rpBackground)
         .navigationTitle(model.characterName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -34,6 +34,25 @@ struct RPChatView: View {
                let messageId = info["messageId"] as? Int,
                let index = info["index"] as? Int {
                 Task { await model.swipe(messageId: messageId, index: index) }
+            }
+        }
+    }
+
+    /// 酒馆对话背景：角色卡的图模糊压暗，没有角色图时用站点统一背景
+    private var rpBackground: some View {
+        Group {
+            if let url = model.characterAvatarURL {
+                CachedAsyncImage(url: url) { image in
+                    image.resizable().scaledToFill()
+                } placeholder: {
+                    Theme.lightBackground(for: state.site)
+                }
+                .blur(radius: 18)
+                .overlay(Color.black.opacity(0.52))
+                .ignoresSafeArea()
+                .clipped()
+            } else {
+                Theme.lightBackground(for: state.site)
             }
         }
     }

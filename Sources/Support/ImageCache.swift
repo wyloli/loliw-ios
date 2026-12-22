@@ -80,6 +80,33 @@ final class ImageCache {
             }
         }
     }
+
+    // MARK: - 储存空间管理
+
+    /// 图片缓存占用的磁盘大小（字节）
+    func diskUsageBytes() -> Int64 {
+        var total: Int64 = 0
+        if let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.fileSizeKey]) {
+            for f in files {
+                total += Int64((try? f.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+            }
+        }
+        if let cacheDir = session.configuration.urlCache?.diskLocation as? URL,
+           let files = try? FileManager.default.contentsOfDirectory(at: cacheDir, includingPropertiesForKeys: [.fileSizeKey]) {
+            for f in files {
+                total += Int64((try? f.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+            }
+        }
+        return total
+    }
+
+    /// 清空全部图片缓存（内存 + 磁盘）
+    func clearAll() {
+        memory.removeAllObjects()
+        try? FileManager.default.removeItem(at: dir)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        session.configuration.urlCache?.removeAllCachedResponses()
+    }
 }
 
 /// 带磁盘缓存的 AsyncImage 替代品：全 App 内图片统一走这里（画廊/对话图/头像/背景）

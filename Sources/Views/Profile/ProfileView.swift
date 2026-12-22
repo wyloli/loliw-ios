@@ -8,6 +8,8 @@ struct ProfileView: View {
     @State private var showServer = false
     @State private var tapCount = 0
     @State private var notice: String?
+    @State private var cacheSizeText: String = "计算中…"
+    @State private var showClearCacheConfirm = false
 
     var body: some View {
         NavigationStack {
@@ -78,6 +80,24 @@ struct ProfileView: View {
                     Button("重新拉取站点配置") { Task { await state.refreshSite() } }
                 }
 
+                Section("储存空间") {
+                    HStack {
+                        Text("图片缓存")
+                        Spacer()
+                        Text(cacheSizeText).foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                    Button(role: .destructive) {
+                        showClearCacheConfirm = true
+                    } label: {
+                        Text("清理图片缓存")
+                    }
+                    .disabled(cacheSizeText == "计算中…")
+                } footer: {
+                    Text("缓存用于离线浏览已看过的图片，清理后重新进入页面会重新下载。")
+                        .font(.caption2)
+                }
+
                 if let notice = notice {
                     Section {
                         Text(notice).font(.footnote).foregroundStyle(.green)
@@ -103,7 +123,20 @@ struct ProfileView: View {
                 }
             }
             .navigationTitle("我的")
-            .task { await state.refreshMe() }
+            .task {
+                await state.refreshMe()
+                refreshCacheSize()
+            }
+            .confirmationDialog("确定清理全部图片缓存？",
+                                isPresented: $showClearCacheConfirm,
+                                titleVisibility: .visible) {
+                Button("清理缓存", role: .destructive) {
+                    ImageCache.shared.clearAll()
+                    refreshCacheSize()
+                    notice = "缓存已清理"
+                }
+                Button("取消", role: .cancel) {}
+            }
             .sheet(isPresented: $showNickname) {
                 NicknameSheet { msg in notice = msg }
             }
@@ -123,6 +156,13 @@ struct ProfileView: View {
         case "vip": return "VIP"
         default: return "普通用户"
         }
+    }
+
+    private func refreshCacheSize() {
+        let bytes = ImageCache.shared.diskUsageBytes()
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        cacheSizeText = formatter.string(fromByteCount: bytes)
     }
 }
 
