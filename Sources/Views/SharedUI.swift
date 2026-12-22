@@ -21,6 +21,7 @@ struct ImagePagerViewer: View {
         var caption: String? = nil
         var meta: String? = nil
         var onDelete: (() -> Void)? = nil
+        var onRegenerate: (() -> Void)? = nil
     }
 
     let items: [Item]
@@ -71,6 +72,16 @@ struct ImagePagerViewer: View {
                                         .foregroundStyle(.white)
                                 }
                                 .buttonStyle(PressableStyle(scale: 0.85))
+                                if let regen = item.onRegenerate {
+                                    Button {
+                                        regen()
+                                    } label: {
+                                        Image(systemName: "arrow.2.squarepath")
+                                            .font(.system(size: 15, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                    }
+                                    .buttonStyle(PressableStyle(scale: 0.85))
+                                }
                                 if let del = item.onDelete {
                                     Button {
                                         del()

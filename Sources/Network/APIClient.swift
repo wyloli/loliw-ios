@@ -232,6 +232,10 @@ final class APIClient {
         try await callVoid("gallery_delete", body: ["id": id])
     }
 
+    func galleryDeleteMany(_ ids: [Int]) async throws {
+        try await callVoid("gallery_delete", body: ["ids": ids])
+    }
+
     /// 生图任务的实时进度流（id 挂在 query 上，与前端 imageTaskRun 对齐）
     func imageTaskRun(_ id: Int) -> AsyncThrowingStream<SSEFrame, Error> {
         sse(action: "image_task_run", query: ["id": String(id)], body: [:])

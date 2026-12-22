@@ -132,6 +132,8 @@ struct ImageStudioView: View {
                             ForEach(Array((task.images ?? []).enumerated()), id: \.element.id) { i, img in
                                 GeneratedImageView(url: AppConfig.resolveAsset(img.imageUrl)) {
                                     viewerIndex = i
+                                } onRegenerate: {
+                                    regenerate()
                                 }
                             }
                         }
@@ -199,12 +201,23 @@ struct ImageStudioView: View {
             await state.refreshMe()
         }
     }
+
+    /// 用当前参数重新生成一轮
+    private func regenerate() {
+        let sel = modelSel.isEmpty ? state.defaultImage : modelSel
+        Task {
+            await runner.create(conversationId: 0, prompt: prompt, count: count,
+                                size: size, model: sel, promptExtend: promptExtend)
+            await state.refreshMe()
+        }
+    }
 }
 
-/// 单张生成结果：点击放大 + 可保存到相册
+/// 单张生成结果：点击放大 + 再次生成 + 可保存到相册
 struct GeneratedImageView: View {
     let url: URL?
     var onTap: (() -> Void)? = nil
+    var onRegenerate: (() -> Void)? = nil
     @State private var saved = false
 
     var body: some View {
@@ -222,6 +235,15 @@ struct GeneratedImageView: View {
             .buttonStyle(PressableStyle(scale: 0.98))
             HStack {
                 Spacer()
+                if let onRegenerate {
+                    Button {
+                        onRegenerate()
+                    } label: {
+                        Label("再次生成", systemImage: "arrow.2.squarepath")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
                 Button {
                     saveToPhotos()
                 } label: {

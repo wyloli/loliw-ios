@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 画廊：缓存网格 + 大图查看 + 删除
+/// 画廊：缓存网格 + 翻页查看 + 单张/批量删除 + 再次生成
 struct GalleryView: View {
     @EnvironmentObject var state: AppState
     @State private var items: [GalleryItem] = []
@@ -8,6 +8,16 @@ struct GalleryView: View {
     @State private var errorText: String?
     @State private var viewerIndex: Int?
     @State private var deletingId: Int?
+
+    // 多选模式
+    @State private var selectionMode = false
+    @State private var selected: Set<Int> = []
+    @State private var batchDeleting = false
+    @State private var showBatchConfirm = false
+
+    // 再次生成
+    @State private var regenNotice: String?
+    @State private var regenWorking = false
 
     private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
@@ -31,9 +41,17 @@ struct GalleryView: View {
                     ScrollView {
                         LazyVGrid(columns: columns, spacing: 10) {
                             ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
-                                GalleryCard(item: item, deleting: deletingId == item.id)
-                                    .onTapGesture { viewerIndex = i }
+                                GalleryCard(item: item, deleting: deletingId == item.id,
+                                            selectionMode: selectionMode,
+                                            isSelected: selected.contains(item.id))
+                                    .onTapGesture { tapCard(item) }
                                     .contextMenu {
+                                        Button {
+                                            selectionMode = true
+                                            selected.insert(item.id)
+                                        } label: {
+                                            Label("多选删除", systemImage: "checkmark.circle")
+                                        }
                                         Button(role: .destructive) {
                                             delete(item)
                                         } label: {
@@ -48,6 +66,19 @@ struct GalleryView: View {
             }
             .background(Theme.lightBackground(for: state.site))
             .navigationTitle("画廊")
+            .toolbar {
+                if !items.isEmpty {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button {
+                            selectionMode.toggle()
+                            selected.removeAll()
+                        } label: {
+                            Text(selectionMode ? "取消" : "选择")
+                        }
+                    }
+                }
+            }
+            .safeAreaInset(edge: .bottom) { batchBar }
             .refreshable { await load() }
             .task { if items.isEmpty { await load() } }
             .fullScreenCover(isPresented: Binding(
@@ -62,18 +93,79 @@ struct GalleryView: View {
                                 url: AppConfig.resolveAsset(item.imageUrl) ?? URL(string: "about:blank")!,
                                 caption: item.prompt,
                                 meta: "\(item.model ?? "") · \(dateText(item))",
-                                onDelete: { delete(item) })
+                                onDelete: { delete(item) },
+                                onRegenerate: { regenerate(item) })
                         },
                         index: Binding(get: { min(idx, max(0, items.count - 1)) },
                                        set: { viewerIndex = $0 })
                     )
                 }
             }
+            .confirmationDialog("确定删除选中的 \(selected.count) 张图片？",
+                                isPresented: $showBatchConfirm,
+                                titleVisibility: .visible) {
+                Button("删除 \(selected.count) 张", role: .destructive) { batchDelete() }
+                Button("取消", role: .cancel) {}
+            }
+            .alert(regenNotice ?? "", isPresented: Binding(
+                get: { regenNotice != nil },
+                set: { if !$0 { regenNotice = nil } }
+            )) {
+                Button("好的", role: .cancel) {}
+            }
         }
     }
 
-    private func dateText(_ item: GalleryItem) -> String {
-        Conversation.dateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(item.createdAt ?? 0)))
+    // MARK: - 批量操作栏
+
+    @ViewBuilder private var batchBar: some View {
+        if selectionMode {
+            HStack(spacing: 14) {
+                Button {
+                    if selected.count == items.count {
+                        selected.removeAll()
+                    } else {
+                        selected = Set(items.map { $0.id })
+                    }
+                } label: {
+                    Label(selected.count == items.count ? "全不选" : "全选",
+                          systemImage: selected.count == items.count ? "circle" : "checkmark.circle.fill")
+                        .font(.footnote.weight(.medium))
+                }
+                .buttonStyle(PressableStyle(scale: 0.92))
+
+                Spacer()
+
+                Text("已选 \(selected.count) 张")
+                    .font(.footnote).foregroundStyle(.secondary)
+
+                Button(role: .destructive) {
+                    guard !selected.isEmpty else { return }
+                    showBatchConfirm = true
+                } label: {
+                    Label("删除", systemImage: "trash")
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(Color.red.opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(PressableStyle(scale: 0.92))
+                .disabled(selected.isEmpty || batchDeleting)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(.thinMaterial)
+        }
+    }
+
+    // MARK: - 交互
+
+    private func tapCard(_ item: GalleryItem) {
+        if selectionMode {
+            if selected.contains(item.id) { selected.remove(item.id) }
+            else { selected.insert(item.id) }
+        } else if let idx = items.firstIndex(where: { $0.id == item.id }) {
+            viewerIndex = idx
+        }
     }
 
     private func load() async {
@@ -92,8 +184,46 @@ struct GalleryView: View {
         Task {
             try? await APIClient.shared.galleryDelete(item.id)
             items.removeAll { $0.id == item.id }
+            selected.remove(item.id)
             deletingId = nil
         }
+    }
+
+    private func batchDelete() {
+        batchDeleting = true
+        let ids = Array(selected)
+        Task {
+            try? await APIClient.shared.galleryDeleteMany(ids)
+            items.removeAll { ids.contains($0.id) }
+            selected.removeAll()
+            batchDeleting = false
+            selectionMode = false
+        }
+    }
+
+    /// 用原提示词重新生成一张
+    private func regenerate(_ item: GalleryItem) {
+        guard !regenWorking else { return }
+        regenWorking = true
+        Task {
+            defer { regenWorking = false }
+            do {
+                _ = try await APIClient.shared.createImageTask(
+                    conversationId: 0,
+                    prompt: item.prompt ?? "",
+                    count: 1,
+                    size: "1024x1024",
+                    model: state.defaultImage,
+                    promptExtend: state.site?.promptExtend ?? true)
+                regenNotice = "已加入生成队列，完成后可在画廊查看"
+            } catch {
+                regenNotice = (error as? APIError)?.message ?? "创建任务失败"
+            }
+        }
+    }
+
+    private func dateText(_ item: GalleryItem) -> String {
+        Conversation.dateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(item.createdAt ?? 0)))
     }
 }
 
@@ -102,6 +232,8 @@ struct GalleryView: View {
 struct GalleryCard: View {
     let item: GalleryItem
     var deleting: Bool = false
+    var selectionMode: Bool = false
+    var isSelected: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -123,10 +255,20 @@ struct GalleryCard: View {
             .frame(height: 150)
             .clipShape(RoundedRectangle(cornerRadius: 14))
             .overlay(alignment: .topTrailing) {
-                if deleting {
+                if deleting || batchBusy {
                     ProgressView().padding(8)
+                } else if selectionMode {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 22))
+                        .foregroundStyle(isSelected ? Color.brandPrimary : .white)
+                        .shadow(color: .black.opacity(0.4), radius: 2)
+                        .padding(8)
                 }
             }
+            .overlay(
+                RoundedRectangle(cornerRadius: 14)
+                    .strokeBorder(isSelected ? Color.brandPrimary : .clear, lineWidth: 2.5)
+            )
 
             Text(item.prompt ?? "")
                 .font(.caption2)
@@ -134,6 +276,8 @@ struct GalleryCard: View {
                 .lineLimit(2)
         }
     }
+
+    private var batchBusy: Bool { false }
 }
 
 // MARK: - 大图查看
