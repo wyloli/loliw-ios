@@ -251,7 +251,7 @@ struct RPMessageBubble: View {
     @State private var viewerImage: URL?
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        HStack(alignment: .top, spacing: 8) {
             if message.isUser { Spacer(minLength: 44) }
             if !message.isUser {
                 AvatarView(url: characterAvatarURL, fallback: "🎭")

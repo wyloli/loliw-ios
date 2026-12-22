@@ -80,7 +80,8 @@ struct GalleryView: View {
             }
             .safeAreaInset(edge: .bottom) { batchBar }
             .refreshable { await load() }
-            .task { if items.isEmpty { await load() } }
+            .task { await load() }
+            .onAppear { Task { await load() } }
             .fullScreenCover(isPresented: Binding(
                 get: { viewerIndex != nil },
                 set: { if !$0 { viewerIndex = nil } }

@@ -295,6 +295,24 @@ final class APIClient {
                           body: ["filename": filename, "data": dataUrl], as: R.self)
     }
 
+    /// 保存角色卡编辑（仅自己的角色）
+    func rpCharacterSave(_ char: RPCharacter) async throws {
+        try await callVoid("rp_character_save", body: [
+            "id": char.id,
+            "name": char.name ?? "",
+            "description": char.description ?? "",
+            "personality": char.personality ?? "",
+            "scenario": char.scenario ?? "",
+            "first_mes": char.firstMes ?? "",
+            "tags": (char.tags ?? []).joined(separator: ","),
+        ])
+    }
+
+    /// 删除角色卡（仅自己的角色）
+    func rpCharacterDelete(_ id: Int) async throws {
+        try await callVoid("rp_character_delete", body: ["id": id])
+    }
+
     /// 酒馆流式对话（SSE，事件与 chat 相同）
     func rpChat(conversationId: Int, message: String, model: String) -> AsyncThrowingStream<SSEFrame, Error> {
         sse(action: "rp_chat", body: [

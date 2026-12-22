@@ -118,6 +118,28 @@ struct ImageStudioView: View {
                     .padding(16)
                     .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20))
 
+                    // 生成进度
+                    if let task = runner.task, task.isPending {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                ProgressView().controlSize(.small)
+                                Text(task.status == "waiting" ? "排队等待中…" : "正在生成…")
+                                    .font(.subheadline.weight(.medium))
+                                Spacer()
+                                Text(task.progressText)
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(Color.brandSecondary)
+                            }
+                            ProgressView(value: Double(task.doneCount ?? 0),
+                                         total: Double(max(1, task.total ?? 1)))
+                                .tint(Color.brandGradient)
+                            Text("关闭页面或断网不影响生成，服务端会继续跑完")
+                                .font(.caption2).foregroundStyle(.tertiary)
+                        }
+                        .padding(14)
+                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+                    }
+
                     // 结果
                     if let task = runner.task {
                         VStack(alignment: .leading, spacing: 10) {
@@ -378,6 +400,7 @@ struct ImageTaskListView: View {
                 }
             }
             .task { await load() }
+            .onAppear { Task { await load() } }
             .refreshable { await load() }
         }
     }

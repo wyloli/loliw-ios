@@ -10,10 +10,12 @@ struct TavernView: View {
     @State private var errorText: String?
 
     @State private var selectedCharacter: RPCharacter?
+    @State private var editingCharacter: RPCharacter?
     @State private var showPersona = false
     @State private var showImporter = false
     @State private var importWorking = false
     @State private var activeConvId: Int?
+    @State private var toast: String?
 
     var body: some View {
         NavigationStack {
@@ -39,6 +41,7 @@ struct TavernView: View {
             }
             .refreshable { await load() }
             .task { await load() }
+            .onAppear { Task { await load() } }
             .sheet(item: $selectedCharacter) { char in
                 CharacterDetailSheet(character: char) { convId in
                     selectedCharacter = nil
@@ -47,6 +50,21 @@ struct TavernView: View {
                 }
             }
             .sheet(isPresented: $showPersona) { PersonaSheet() }
+            .sheet(item: $editingCharacter, onDismiss: { Task { await load() } }) { char in
+                CharacterEditSheet(character: char) { msg in
+                    toast = msg
+                }
+            }
+            .overlay(alignment: .top) {
+                if let toast {
+                    Text(toast)
+                        .font(.footnote.weight(.medium))
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(.thinMaterial, in: Capsule())
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                        .padding(.top, 8)
+                }
+            }
             .fileImporter(isPresented: $showImporter,
                           allowedContentTypes: [UTType.image, UTType.json],
                           allowsMultipleSelection: false) { result in
@@ -165,6 +183,22 @@ struct TavernView: View {
                     ForEach(characters) { char in
                         CharacterCard(character: char)
                             .onTapGesture { selectedCharacter = char }
+                            .contextMenu {
+                                if (char.userId ?? 0) > 0 {
+                                    Button {
+                                        editingCharacter = char
+                                    } label: {
+                                        Label("编辑角色", systemImage: "pencil")
+                                    }
+                                    Button(role: .destructive) {
+                                        deleteCharacter(char)
+                                    } label: {
+                                        Label("删除角色", systemImage: "trash")
+                                    }
+                                } else {
+                                    Text("内置角色不可编辑")
+                                }
+                            }
                     }
                 }
             }
@@ -188,6 +222,21 @@ struct TavernView: View {
         Task { try? await APIClient.shared.rpDeleteConversation(conv.id) }
     }
 
+    private func deleteCharacter(_ char: RPCharacter) {
+        characters.removeAll { $0.id == char.id }
+        Task {
+            do {
+                try await APIClient.shared.rpCharacterDelete(char.id)
+                withAnimation { toast = "角色已删除" }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { toast = nil }
+            } catch {
+                await load()
+                withAnimation { toast = (error as? APIError)?.message ?? "删除失败" }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { toast = nil }
+            }
+        }
+    }
+
     // MARK: - 角色卡导入
 
     private func handleImport(_ result: Result<[URL], Error>) {
@@ -203,9 +252,11 @@ struct TavernView: View {
                 let dataUrl = "data:\(mime);base64," + data.base64EncodedString()
                 try await APIClient.shared.rpImportCard(filename: url.lastPathComponent, dataUrl: dataUrl)
                 await load()
+                withAnimation { toast = "✅ 导入成功" }
             } catch {
-                errorText = (error as? APIError)?.message ?? "导入失败"
+                withAnimation { toast = "❌ \((error as? APIError)?.message ?? "导入失败")" }
             }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { toast = nil }
         }
     }
 }
@@ -429,6 +480,95 @@ struct PersonaSheet: View {
                     desc = p.description ?? ""
                 }
                 loading = false
+            }
+        }
+    }
+}
+
+// MARK: - 角色卡编辑
+
+struct CharacterEditSheet: View {
+    let character: RPCharacter
+    var onDone: (String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var tags = ""
+    @State private var desc = ""
+    @State private var personality = ""
+    @State private var scenario = ""
+    @State private var firstMes = ""
+    @State private var saving = false
+    @State private var errorText: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("基本信息") {
+                    TextField("角色名称", text: $name)
+                    TextField("标签（逗号分隔）", text: $tags)
+                }
+                Section("角色介绍") {
+                    TextField("介绍", text: $desc, axis: .vertical).lineLimit(3...8)
+                }
+                Section("性格") {
+                    TextField("性格特点", text: $personality, axis: .vertical).lineLimit(2...6)
+                }
+                Section("场景") {
+                    TextField("故事场景", text: $scenario, axis: .vertical).lineLimit(2...6)
+                }
+                Section("开场白") {
+                    TextField("第一条消息", text: $firstMes, axis: .vertical).lineLimit(2...8)
+                }
+                if let errorText {
+                    Section { Text(errorText).font(.footnote).foregroundStyle(.red) }
+                }
+            }
+            .navigationTitle("编辑角色")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(saving ? "保存中…" : "保存") {
+                        save()
+                    }
+                    .disabled(saving || name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .onAppear {
+                name = character.name ?? ""
+                tags = (character.tags ?? []).joined(separator: ", ")
+                desc = character.description ?? ""
+                personality = character.personality ?? ""
+                scenario = character.scenario ?? ""
+                firstMes = character.firstMes ?? ""
+            }
+        }
+        .presentationDragIndicator(.visible)
+    }
+
+    private func save() {
+        saving = true
+        errorText = nil
+        var updated = character
+        updated.name = name
+        updated.description = desc
+        updated.personality = personality
+        updated.scenario = scenario
+        updated.firstMes = firstMes
+        updated.tags = tags
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        Task {
+            do {
+                try await APIClient.shared.rpCharacterSave(updated)
+                saving = false
+                dismiss()
+                onDone("✅ 角色已更新")
+            } catch {
+                saving = false
+                errorText = (error as? APIError)?.message ?? "保存失败"
             }
         }
     }
