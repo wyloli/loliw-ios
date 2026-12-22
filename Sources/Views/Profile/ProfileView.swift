@@ -80,7 +80,7 @@ struct ProfileView: View {
                     Button("重新拉取站点配置") { Task { await state.refreshSite() } }
                 }
 
-                Section("储存空间") {
+                Section {
                     HStack {
                         Text("图片缓存")
                         Spacer()
@@ -93,9 +93,10 @@ struct ProfileView: View {
                         Text("清理图片缓存")
                     }
                     .disabled(cacheSizeText == "计算中…")
+                } header: {
+                    Text("储存空间")
                 } footer: {
                     Text("缓存用于离线浏览已看过的图片，清理后重新进入页面会重新下载。")
-                        .font(.caption2)
                 }
 
                 if let notice = notice {

@@ -83,21 +83,24 @@ final class ImageCache {
 
     // MARK: - 储存空间管理
 
+    /// URLCache 的磁盘目录（与 init 中 diskPath 保持一致）
+    private var urlCacheDir: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("image-url-cache", isDirectory: true)
+    }
+
     /// 图片缓存占用的磁盘大小（字节）
     func diskUsageBytes() -> Int64 {
-        var total: Int64 = 0
-        if let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.fileSizeKey]) {
+        func dirSize(_ dir: URL) -> Int64 {
+            var total: Int64 = 0
+            guard let files = try? FileManager.default.contentsOfDirectory(
+                at: dir, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
             for f in files {
                 total += Int64((try? f.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
             }
+            return total
         }
-        if let cacheDir = session.configuration.urlCache?.diskLocation as? URL,
-           let files = try? FileManager.default.contentsOfDirectory(at: cacheDir, includingPropertiesForKeys: [.fileSizeKey]) {
-            for f in files {
-                total += Int64((try? f.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
-            }
-        }
-        return total
+        return dirSize(dir) + dirSize(urlCacheDir)
     }
 
     /// 清空全部图片缓存（内存 + 磁盘）
