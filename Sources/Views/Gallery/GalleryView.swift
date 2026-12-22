@@ -59,12 +59,13 @@ struct GalleryView: View {
             )) {
                 if let idx = viewerIndex {
                     ImagePagerViewer(
-                        items: items.map {
-                            .init(id: "gallery-\($0.id)",
-                                  url: AppConfig.resolveAsset($0.imageUrl) ?? URL(string: "about:blank")!,
-                                  caption: $0.prompt,
-                                  meta: "\($0.model ?? "") · \(dateText($0))",
-                                  onDelete: { delete($0) })
+                        items: items.map { item in
+                            ImagePagerViewer.Item(
+                                id: "gallery-\(item.id)",
+                                url: AppConfig.resolveAsset(item.imageUrl) ?? URL(string: "about:blank")!,
+                                caption: item.prompt,
+                                meta: "\(item.model ?? "") · \(dateText(item))",
+                                onDelete: { delete(item) })
                         },
                         index: Binding(get: { min(idx, max(0, items.count - 1)) },
                                        set: { viewerIndex = $0 })

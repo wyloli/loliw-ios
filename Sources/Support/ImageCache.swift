@@ -84,11 +84,20 @@ final class ImageCache {
 
 /// 带磁盘缓存的 AsyncImage 替代品：全 App 内图片统一走这里（画廊/对话图/头像/背景）
 /// 加载链路：内存 NSCache → 磁盘缓存 → URLCache → 去重下载，同 URL 并发请求只发一次网络
-struct CachedAsyncImage<Content: View>: View {
+struct CachedAsyncImage: View {
     let url: URL?
     var scale: CGFloat = 1
-    @ViewBuilder let content: (Image) -> Content
-    @ViewBuilder var placeholder: () -> Content
+    private let content: (Image) -> AnyView
+    private let placeholder: () -> AnyView
+
+    init(url: URL?, scale: CGFloat = 1,
+         @ViewBuilder content: @escaping (Image) -> some View,
+         @ViewBuilder placeholder: @escaping () -> some View) {
+        self.url = url
+        self.scale = scale
+        self.content = { AnyView(content($0)) }
+        self.placeholder = { AnyView(placeholder()) }
+    }
 
     @State private var image: UIImage?
 

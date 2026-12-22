@@ -253,7 +253,7 @@ struct ChatView: View {
 
     private func send() {
         let text = draft
-        let img = pendingImage?.jpegData(compressionRatio: 0.72)
+        let img = pendingImage?.jpegData(compressionQuality: 0.72)
         draft = ""
         pendingImage = nil
         Task { await model.send(text, imageData: img) }

@@ -104,7 +104,7 @@ struct RPChatView: View {
                             .transition(.opacity.combined(with: .move(edge: .bottom)))
                     }
                     if model.isStreaming {
-                        rpStreamingBubble.id("streaming")
+                        rpStreamingBubble().id("streaming")
                     }
                     Color.clear.frame(height: 6).id("bottom")
                 }
