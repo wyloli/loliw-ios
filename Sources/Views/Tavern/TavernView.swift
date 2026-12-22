@@ -104,7 +104,9 @@ struct TavernView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("我的故事").font(.headline)
                 ForEach(conversations) { conv in
-                    NavigationLink(value: conv.id) {
+                    Button {
+                        activeConvId = conv.id
+                    } label: {
                         HStack(spacing: 12) {
                             AvatarView(url: conv.avatarURL, fallback: "🎭", size: 40)
                             VStack(alignment: .leading, spacing: 3) {
@@ -121,6 +123,9 @@ struct TavernView: View {
                             Spacer()
                             if conv.generating == 1 {
                                 ProgressView().controlSize(.small)
+                            } else {
+                                Image(systemName: "chevron.right")
+                                    .font(.caption).foregroundStyle(.tertiary)
                             }
                         }
                         .padding(12)

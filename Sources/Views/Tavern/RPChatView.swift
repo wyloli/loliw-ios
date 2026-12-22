@@ -47,8 +47,8 @@ struct RPChatView: View {
                 } placeholder: {
                     Theme.lightBackground(for: state.site)
                 }
-                .blur(radius: 18)
-                .overlay(Color.black.opacity(0.52))
+                .blur(radius: 6)
+                .overlay(Color.black.opacity(0.38))
                 .ignoresSafeArea()
                 .clipped()
             } else {

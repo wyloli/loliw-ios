@@ -325,6 +325,7 @@ struct MessageBubble: View {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
+            if message.isUser { Spacer(minLength: 48) }
             if !message.isUser {
                 AvatarView(url: aiLogoURL, fallback: "🌸")
             }
@@ -357,6 +358,7 @@ struct MessageBubble: View {
             .padding(.vertical, 10)
             .background(bubbleBackground)
             .clipShape(RoundedRectangle(cornerRadius: 18))
+            if !message.isUser { Spacer(minLength: 48) }
             if message.isUser {
                 AvatarView(url: userAvatarURL, fallback: "🙂")
             }
