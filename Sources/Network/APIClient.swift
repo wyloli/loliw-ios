@@ -228,8 +228,80 @@ final class APIClient {
         return try await call("gallery", method: "GET", as: R.self).data ?? []
     }
 
+    func galleryDelete(_ id: Int) async throws {
+        try await callVoid("gallery_delete", body: ["id": id])
+    }
+
     /// 生图任务的实时进度流（id 挂在 query 上，与前端 imageTaskRun 对齐）
     func imageTaskRun(_ id: Int) -> AsyncThrowingStream<SSEFrame, Error> {
         sse(action: "image_task_run", query: ["id": String(id)], body: [:])
+    }
+
+    // MARK: - 角色酒馆
+
+    func rpCharacters() async throws -> [RPCharacter] {
+        struct R: Decodable { var ok: Bool?; var data: [RPCharacter]? }
+        return try await call("rp_characters", method: "GET", as: R.self).data ?? []
+    }
+
+    func rpConversations(characterId: Int = 0) async throws -> [RPConversation] {
+        struct R: Decodable { var ok: Bool?; var data: [RPConversation]? }
+        let q = characterId > 0 ? ["character_id": String(characterId)] : [:]
+        return try await call("rp_conversations", method: "GET", query: q, as: R.self).data ?? []
+    }
+
+    func rpCreateConversation(characterId: Int, model: String, greetingIndex: Int = 0) async throws -> Int {
+        struct R: Decodable { var ok: Bool?; var id: Int?; var error: String? }
+        return try await call("rp_conversation_create", method: "POST", body: [
+            "character_id": characterId,
+            "model": model,
+            "greeting_index": greetingIndex,
+        ], as: R.self).id ?? 0
+    }
+
+    func rpDeleteConversation(_ id: Int) async throws {
+        try await callVoid("rp_conversation_delete", body: ["id": id])
+    }
+
+    func rpSession(_ id: Int) async throws -> RPSession {
+        try await call("rp_session", method: "GET", query: ["id": String(id)], as: RPSession.self)
+    }
+
+    func rpDeleteMessage(_ id: Int) async throws {
+        try await callVoid("rp_message_delete", body: ["id": id])
+    }
+
+    func rpSwipe(messageId: Int, index: Int) async throws {
+        try await callVoid("rp_swipe", body: ["id": messageId, "index": index])
+    }
+
+    func rpPersona() async throws -> RPPersona? {
+        struct R: Decodable { var ok: Bool?; var persona: RPPersona? }
+        return try await call("rp_persona_get", method: "GET", as: R.self).persona
+    }
+
+    func rpSavePersona(name: String, description: String) async throws {
+        try await callVoid("rp_persona_save", body: ["name": name, "description": description])
+    }
+
+    /// 导入酒馆角色卡（PNG / JSON），dataUrl 形如 data:application/json;base64,xxx
+    func rpImportCard(filename: String, dataUrl: String) async throws {
+        struct R: Decodable { var ok: Bool?; var error: String?; var character: RPCharacter? }
+        _ = try await call("rp_character_import", method: "POST",
+                          body: ["filename": filename, "data": dataUrl], as: R.self)
+    }
+
+    /// 酒馆流式对话（SSE，事件与 chat 相同）
+    func rpChat(conversationId: Int, message: String, model: String) -> AsyncThrowingStream<SSEFrame, Error> {
+        sse(action: "rp_chat", body: [
+            "conversation_id": conversationId,
+            "message": message,
+            "model": model,
+        ])
+    }
+
+    /// 酒馆重新生成指定角色回复（SSE）
+    func rpRegenerate(messageId: Int, model: String) -> AsyncThrowingStream<SSEFrame, Error> {
+        sse(action: "rp_regenerate", body: ["message_id": messageId, "model": model])
     }
 }

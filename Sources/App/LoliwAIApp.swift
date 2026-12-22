@@ -37,6 +37,9 @@ struct MainTabView: View {
             ConversationListView()
                 .tabItem { Label("对话", systemImage: "bubble.left.and.bubble.right") }
 
+            TavernView()
+                .tabItem { Label("酒馆", systemImage: "theatermasks") }
+
             ImageStudioView()
                 .tabItem { Label("生图", systemImage: "photo.stack") }
 
@@ -46,5 +49,6 @@ struct MainTabView: View {
             ProfileView()
                 .tabItem { Label("我的", systemImage: "person.crop.circle") }
         }
+        .tint(Color.brandPrimary)
     }
 }

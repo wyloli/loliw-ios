@@ -6,6 +6,7 @@ struct ProfileView: View {
     @State private var showPassword = false
     @State private var showRedeem = false
     @State private var showServer = false
+    @State private var tapCount = 0
     @State private var notice: String?
 
     var body: some View {
@@ -63,13 +64,6 @@ struct ProfileView: View {
 
                 Section("站点") {
                     HStack {
-                        Text("服务地址")
-                        Spacer()
-                        Text(AppConfig.baseURL.host ?? "-").font(.caption).foregroundStyle(.secondary)
-                    }
-                    .onTapGesture { showServer = true }
-
-                    HStack {
                         Text("对话单价")
                         Spacer()
                         Text("\(state.site?.chatPrice ?? 0) 钻石 / 1K token")
@@ -99,8 +93,12 @@ struct ProfileView: View {
                 Section {
                     Text(state.site?.footerText ?? "Powered by 萝莉AI")
                         .font(.caption2).foregroundStyle(.tertiary)
+                        .onTapGesture {
+                            tapCount += 1
+                            if tapCount >= 5 { tapCount = 0; showServer = true }
+                        }
                 } footer: {
-                    Text("原生测试版 · 仅覆盖对话与生图主链路")
+                    Text("原生版 · 对话 / 生图 / 画廊 / 角色酒馆")
                         .font(.caption2)
                 }
             }
@@ -241,84 +239,5 @@ struct RedeemSheet: View {
                 }
             }
         }
-    }
-}
-
-// MARK: - 画廊
-
-struct GalleryView: View {
-    @State private var items: [GalleryItem] = []
-    @State private var loading = false
-    @State private var errorText: String?
-
-    private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if loading && items.isEmpty {
-                    ProgressView("加载画廊…").frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if items.isEmpty {
-                    VStack(spacing: 10) {
-                        Image(systemName: "square.grid.2x2").font(.system(size: 38)).foregroundStyle(.tertiary)
-                        Text("还没有生成记录").font(.footnote).foregroundStyle(.secondary)
-                        if let e = errorText { Text(e).font(.caption).foregroundStyle(.orange) }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    ScrollView {
-                        LazyVGrid(columns: columns, spacing: 10) {
-                            ForEach(items) { item in
-                                GalleryCard(item: item)
-                            }
-                        }
-                        .padding(10)
-                    }
-                }
-            }
-            .navigationTitle("画廊")
-            .refreshable { await load() }
-            .task { if items.isEmpty { await load() } }
-        }
-    }
-
-    private func load() async {
-        loading = true
-        defer { loading = false }
-        do {
-            items = try await APIClient.shared.gallery()
-            errorText = nil
-        } catch {
-            errorText = (error as? APIError)?.message ?? "加载失败"
-        }
-    }
-}
-
-struct GalleryCard: View {
-    let item: GalleryItem
-    @State private var expanded = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            AsyncImage(url: AppConfig.resolveAsset(item.imageUrl)) { img in
-                img.resizable().scaledToFill()
-            } placeholder: {
-                Color.gray.opacity(0.12).frame(height: 150)
-            }
-            .frame(height: 150)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-
-            if expanded {
-                Text(item.prompt ?? "").font(.caption2).lineLimit(6)
-            } else {
-                Text(item.prompt ?? "").font(.caption2).lineLimit(1)
-            }
-            Text(item.model ?? "")
-                .font(.caption2).foregroundStyle(.quaternary).lineLimit(1)
-        }
-        .padding(8)
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .onTapGesture { expanded.toggle() }
     }
 }

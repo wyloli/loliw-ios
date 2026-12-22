@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 /// 生图页：创建任务 -> SSE 实时进度 -> 断连自动转轮询
 struct ImageStudioView: View {
@@ -12,76 +11,161 @@ struct ImageStudioView: View {
     @State private var modelSel = ""
     @State private var promptExtend = true
     @State private var showTasks = false
+    @State private var viewerIndex: Int?
 
-    private let sizes = ["1024x1024", "1024x1536", "1536x1024", "768x1024", "1024x768"]
+    private let sizes: [(String, String, String)] = [
+        ("1024x1024", "方形", "square"),
+        ("1024x1536", "竖版", "rectangle.portrait"),
+        ("1536x1024", "横版", "rectangle.landscape"),
+        ("768x1024", "手机壁纸", "rectangle.portrait"),
+        ("1024x768", "风景", "rectangle.landscape"),
+    ]
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("提示词") {
-                    TextField("描述你想生成的画面…", text: $prompt, axis: .vertical)
-                        .lineLimit(3...8)
-                }
+            ScrollView {
+                VStack(spacing: 16) {
+                    // 提示词卡片
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label("描述你想生成的画面", systemImage: "paintbrush.pointed.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.brandSecondary)
 
-                Section("参数") {
-                    Picker("模型", selection: $modelSel) {
-                        Text("默认模型").tag("")
-                        ForEach(state.imageOptions) { opt in
-                            Text(opt.label).tag(opt.selection)
+                        TextField("例：星空下的少女，动漫风格，樱花飘落…",
+                                  text: $prompt, axis: .vertical)
+                            .lineLimit(4...9)
+                            .padding(12)
+                            .background(Color(.secondarySystemBackground),
+                                        in: RoundedRectangle(cornerRadius: 14))
+
+                        Toggle("提示词智能扩写", isOn: $promptExtend)
+                            .font(.footnote)
+                    }
+                    .padding(16)
+                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20))
+
+                    // 尺寸选择（胶囊芯片）
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("画面比例").font(.subheadline.weight(.semibold))
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(sizes, id: \.0) { item in
+                                    Button {
+                                        size = item.0
+                                    } label: {
+                                        VStack(spacing: 4) {
+                                            Image(systemName: item.2)
+                                                .font(.system(size: 16))
+                                            Text(item.1).font(.caption2)
+                                            Text(item.0).font(.caption2).opacity(0.6)
+                                        }
+                                        .padding(.horizontal, 14).padding(.vertical, 8)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 14)
+                                                .fill(size == item.0 ? AnyShapeStyle(Color.brandGradient) : AnyShapeStyle(Color(.secondarySystemBackground)))
+                                        )
+                                        .foregroundStyle(size == item.0 ? .white : .primary)
+                                    }
+                                    .buttonStyle(PressableStyle(scale: 0.92))
+                                }
+                            }
                         }
                     }
-                    Picker("尺寸", selection: $size) {
-                        ForEach(sizes, id: \.self) { Text($0).tag($0) }
-                    }
-                    Stepper(value: $count, in: 1...max(1, state.site?.imageMaxCount ?? 4)) {
-                        Text("数量：\(count) 张")
-                    }
-                    Toggle("提示词智能扩写", isOn: $promptExtend)
+                    .padding(16)
+                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20))
 
-                    HStack {
-                        Text("预计消耗")
-                        Spacer()
-                        Text("\(String(format: "%.2f", Double((state.site?.imageCost ?? 0) * count))) 钻石")
-                            .foregroundStyle(.secondary)
-                    }
-                    HStack {
-                        Text("当前余额")
-                        Spacer()
-                        Text(state.user?.diamondText ?? "-")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Section {
-                    Button(action: start) {
-                        HStack {
-                            if runner.busy { ProgressView().tint(.white) }
-                            Text(runner.busy ? "生成中…" : "开始生成").fontWeight(.semibold)
+                    // 模型与数量
+                    VStack(spacing: 12) {
+                        Picker("模型", selection: $modelSel) {
+                            Text("默认模型").tag("")
+                            ForEach(state.imageOptions) { opt in
+                                Text(opt.label).tag(opt.selection)
+                            }
                         }
-                        .frame(maxWidth: .infinity)
+                        .font(.footnote)
+
+                        HStack(spacing: 10) {
+                            ForEach(1...max(1, min(4, state.site?.imageMaxCount ?? 4)), id: \.self) { n in
+                                Button {
+                                    count = n
+                                } label: {
+                                    Text("\(n)")
+                                        .font(.subheadline.weight(.semibold))
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 8)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 10)
+                                                .fill(count == n ? AnyShapeStyle(Color.brandGradient) : AnyShapeStyle(Color(.tertiarySystemBackground)))
+                                        )
+                                        .foregroundStyle(count == n ? .white : .primary)
+                                }
+                                .buttonStyle(PressableStyle(scale: 0.9))
+                            }
+                        }
+                        Text("生成 \(count) 张 · 预计消耗 \(String(format: "%.2f", Double((state.site?.imageCost ?? 0) * count))) 钻石 · 余额 \(state.user?.diamondText ?? "-")")
+                            .font(.caption2).foregroundStyle(.secondary)
+
+                        Button(action: start) {
+                            HStack {
+                                if runner.busy { ProgressView().tint(.white) }
+                                Text(runner.busy ? "生成中…" : "✨ 开始生成")
+                                    .fontWeight(.semibold)
+                            }
+                        }
+                        .buttonStyle(GradientButtonStyle(disabled: runner.busy))
+                        .disabled(runner.busy || prompt.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(runner.busy || prompt.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .padding(16)
+                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20))
+
+                    // 结果
+                    if let task = runner.task {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("本次任务 \(task.progressText)")
+                                    .font(.subheadline.weight(.semibold))
+                                if task.isPending { ProgressView().controlSize(.small) }
+                                Spacer()
+                                Text(task.status ?? "")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            ForEach(Array((task.images ?? []).enumerated()), id: \.element.id) { i, img in
+                                GeneratedImageView(url: AppConfig.resolveAsset(img.imageUrl)) {
+                                    viewerIndex = i
+                                }
+                            }
+                        }
+                        .padding(16)
+                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20))
+                    }
 
                     if let err = runner.errorText {
-                        Text(err).font(.footnote).foregroundStyle(.orange)
+                        Text(err)
+                            .font(.footnote).foregroundStyle(.orange)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(12)
+                            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
                     }
-                } footer: {
+
+                    Button {
+                        showTasks = true
+                    } label: {
+                        Label("查看我的生图任务", systemImage: "clock.arrow.circlepath")
+                            .font(.footnote.weight(.medium))
+                    }
+                    .buttonStyle(PressableStyle(scale: 0.95))
+
                     Text("关闭页面或断网不影响生成，服务端会继续跑完，回来在「我的任务」里看结果。")
+                        .font(.caption2).foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-
-                if let task = runner.task {
-                    Section("本次任务 \(task.progressText) · \(task.status ?? "")") {
-                        ForEach(task.images ?? []) { img in
-                            GeneratedImageView(url: AppConfig.resolveAsset(img.imageUrl))
-                        }
-                    }
-                }
-
-                Section {
-                    Button("查看我的生图任务") { showTasks = true }
-                }
+                .padding(16)
             }
+            .background(
+                LinearGradient(colors: [.brandPrimary.opacity(0.05), .brandCyan.opacity(0.05)],
+                               startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea()
+            )
             .navigationTitle("生图")
             .task {
                 if modelSel.isEmpty {
@@ -89,6 +173,23 @@ struct ImageStudioView: View {
                 }
             }
             .sheet(isPresented: $showTasks) { ImageTaskListView(runner: runner) }
+            .fullScreenCover(isPresented: Binding(
+                get: { viewerIndex != nil },
+                set: { if !$0 { viewerIndex = nil } }
+            )) {
+                if let idx = viewerIndex, let task = runner.task {
+                    ImagePagerViewer(
+                        items: (task.images ?? []).compactMap { img in
+                            guard let url = AppConfig.resolveAsset(img.imageUrl) else { return nil }
+                            return ImagePagerViewer.Item(id: "task-\(img.id)", url: url,
+                                                         caption: task.prompt,
+                                                         meta: "\(task.model ?? "") · \(task.size ?? "")")
+                        },
+                        index: Binding(get: { min(idx, max(0, (task.images ?? []).count - 1)) },
+                                       set: { viewerIndex = $0 })
+                    )
+                }
+            }
             .onDisappear { runner.pause() }
         }
     }
@@ -104,18 +205,25 @@ struct ImageStudioView: View {
     }
 }
 
-/// 单张生成结果：可保存到相册
+/// 单张生成结果：点击放大 + 可保存到相册
 struct GeneratedImageView: View {
     let url: URL?
+    var onTap: (() -> Void)? = nil
     @State private var saved = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            AsyncImage(url: url) { image in
-                image.resizable().scaledToFit()
-            } placeholder: {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 180)
+            Button(action: { onTap?() }) {
+                CachedAsyncImage(url: url) { image in
+                    image.resizable().scaledToFit()
+                } placeholder: {
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(Color.brandSecondary.opacity(0.10))
+                        .frame(maxWidth: .infinity, minHeight: 180)
+                        .overlay(ProgressView())
+                }
             }
+            .buttonStyle(PressableStyle(scale: 0.98))
             HStack {
                 Spacer()
                 Button {
@@ -131,13 +239,12 @@ struct GeneratedImageView: View {
 
     private func saveToPhotos() {
         guard let url = url else { return }
-        URLSession.shared.dataTask(with: url) { data, _, _ in
-            guard let data = data, let img = UIImage(data: data) else { return }
-            DispatchQueue.main.async {
+        Task {
+            if let img = await ImageCache.shared.image(for: url) {
                 UIImageWriteToSavedPhotosAlbum(img, nil, nil, nil)
                 saved = true
             }
-        }.resume()
+        }
     }
 }
 
@@ -230,7 +337,7 @@ struct ImageTaskListView: View {
                             Text(t.prompt ?? "").font(.caption).lineLimit(2)
                             LazyHGrid(rows: [GridItem(.flexible())], spacing: 6) {
                                 ForEach(t.images ?? []) { img in
-                                    AsyncImage(url: AppConfig.resolveAsset(img.imageUrl)) { im in
+                                    CachedAsyncImage(url: AppConfig.resolveAsset(img.imageUrl)) { im in
                                         im.resizable().scaledToFill()
                                     } placeholder: { Color.gray.opacity(0.15) }
                                     .frame(width: 72, height: 72)

@@ -1,11 +1,20 @@
 import Foundation
 
+/// 后台配置的全屏背景（图片 / 渐变 / 预设）
+struct HomeBg: Codable {
+    var type: String?
+    var preset: String?
+    var gradient: String?
+    var image: String?
+}
+
 /// 站点配置（action=site）
 struct SiteInfo: Codable {
     var ok: Bool?
     var siteName: String?
     var siteLogo: String?
     var footerText: String?
+    var homeBg: HomeBg?
     var chatModels: [String: String]?
     var imageModels: [String: String]?
     var defaultChat: String?
