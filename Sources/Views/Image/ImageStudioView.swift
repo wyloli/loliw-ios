@@ -161,11 +161,7 @@ struct ImageStudioView: View {
                 }
                 .padding(16)
             }
-            .background(
-                LinearGradient(colors: [.brandPrimary.opacity(0.05), .brandCyan.opacity(0.05)],
-                               startPoint: .top, endPoint: .bottom)
-                    .ignoresSafeArea()
-            )
+            .background(Theme.lightBackground(for: state.site))
             .navigationTitle("生图")
             .task {
                 if modelSel.isEmpty {

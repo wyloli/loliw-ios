@@ -20,12 +20,17 @@ enum Theme {
     ]
 
     /// 根据 site.home_bg 构建全屏背景视图
-    static func background(for site: SiteInfo?, fallback dark: Bool = true) -> some View {
+    /// dark: 登录页深色遮罩白字；light: App 内页浅色遮罩（背景图淡淡地透出来）
+    static func background(for site: SiteInfo?, dark: Bool = true) -> some View {
         SiteBackgroundView(bg: site?.homeBg, dark: dark)
+    }
+
+    static func lightBackground(for site: SiteInfo?) -> some View {
+        SiteBackgroundView(bg: site?.homeBg, dark: false)
     }
 }
 
-/// 全屏背景：图片（带暗色遮罩）> 自定义渐变 > 预设 > 兜底渐变
+/// 全屏背景：图片（带遮罩）> 自定义渐变 > 预设 > 兜底渐变
 struct SiteBackgroundView: View {
     let bg: HomeBg?
     let dark: Bool
@@ -43,16 +48,21 @@ struct SiteBackgroundView: View {
                     }
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
-                    Color(red: 0.043, green: 0.055, blue: 0.106)
-                        .opacity(dark ? 0.58 : 0.42)
+                    overlayColor
                 } else if let bg = bg, bg.type == "gradient", let g = bg.gradient {
                     GradientCSSBridge(css: g)
+                        .overlay(overlayColor)
                 } else {
-                    presetGradient
+                    presetGradient.overlay(overlayColor)
                 }
             }
             .ignoresSafeArea()
         }
+    }
+
+    private var overlayColor: Color {
+        dark ? Color(red: 0.043, green: 0.055, blue: 0.106).opacity(0.58)
+             : Color.white.opacity(0.80)
     }
 
     private var presetGradient: some View {

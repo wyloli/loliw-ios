@@ -2,6 +2,7 @@ import SwiftUI
 
 /// 画廊：缓存网格 + 大图查看 + 删除
 struct GalleryView: View {
+    @EnvironmentObject var state: AppState
     @State private var items: [GalleryItem] = []
     @State private var loading = false
     @State private var errorText: String?
@@ -45,11 +46,7 @@ struct GalleryView: View {
                     }
                 }
             }
-            .background(
-                LinearGradient(colors: [.brandPrimary.opacity(0.05), .brandCyan.opacity(0.05)],
-                               startPoint: .top, endPoint: .bottom)
-                    .ignoresSafeArea()
-            )
+            .background(Theme.lightBackground(for: state.site))
             .navigationTitle("画廊")
             .refreshable { await load() }
             .task { if items.isEmpty { await load() } }

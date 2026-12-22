@@ -1,4 +1,17 @@
 import SwiftUI
+import UIKit
+
+/// 点击任意区域收起键盘（不影响原有点击）
+extension View {
+    func hideKeyboardOnTap() -> some View {
+        simultaneousGesture(
+            TapGesture().onEnded {
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
+                                                to: nil, from: nil, for: nil)
+            }
+        )
+    }
+}
 
 /// 全屏翻页查看器：左右滑动查看上一张 / 下一张
 struct ImagePagerViewer: View {

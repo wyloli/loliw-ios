@@ -20,21 +20,13 @@ struct RPChatView: View {
             if model.isStreaming { statusBar }
             inputBar
         }
-        .background(
-            ZStack {
-                Color(.systemBackground)
-                LinearGradient(colors: [.brandSecondary.opacity(0.06), .brandPrimary.opacity(0.05)],
-                               startPoint: .top, endPoint: .bottom)
-            }
-            .ignoresSafeArea()
-        )
+        .background(Theme.lightBackground(for: state.site))
         .navigationTitle(model.characterName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
                 AvatarView(url: model.characterAvatarURL, fallback: "🎭", size: 30)
             }
-            ToolbarItem(placement: .navigationBarTrailing) { moreMenu }
         }
         .task { await model.load() }
         .onReceive(NotificationCenter.default.publisher(for: RPChatModel.swipeNotification)) { note in
@@ -76,7 +68,20 @@ struct RPChatView: View {
                 }
             }
         } label: {
-            Image(systemName: "wand.and.stars")
+            HStack(spacing: 4) {
+                Image(systemName: "wand.and.stars")
+                    .font(.system(size: 17))
+                Text(AppConfig.modelLabel(model.modelSelection, from: state.site?.chatModels))
+                    .font(.caption2.weight(.medium))
+                    .lineLimit(1)
+                    .frame(maxWidth: 84)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .bold))
+            }
+            .foregroundStyle(Color.brandSecondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(Color(.secondarySystemBackground), in: Capsule())
         }
     }
 
@@ -114,6 +119,7 @@ struct RPChatView: View {
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: model.messages.count) { _ in scrollToBottom(proxy) }
             .onChange(of: model.streaming) { _ in scrollToBottom(proxy) }
+            .hideKeyboardOnTap()
         }
     }
 
@@ -158,6 +164,9 @@ struct RPChatView: View {
         VStack(spacing: 0) {
             if let e = model.errorText { errorBanner(e) }
             HStack(alignment: .bottom, spacing: 10) {
+                // 模型选择 + 重新生成（在输入框旁边）
+                moreMenu
+
                 TextField("扮演 \(model.personaDisplay) 说…", text: $model.draft, axis: .vertical)
                     .lineLimit(1...6)
                     .padding(.horizontal, 14)
@@ -224,6 +233,7 @@ struct RPMessageBubble: View {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
+            if message.isUser { Spacer(minLength: 44) }
             if !message.isUser {
                 AvatarView(url: characterAvatarURL, fallback: "🎭")
             }
@@ -254,6 +264,7 @@ struct RPMessageBubble: View {
                     Label("删除这条消息", systemImage: "trash")
                 }
             }
+            if !message.isUser { Spacer(minLength: 44) }
             if message.isUser {
                 VStack(spacing: 2) {
                     Image(systemName: "person.crop.circle.fill")

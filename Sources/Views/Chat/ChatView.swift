@@ -26,19 +26,9 @@ struct ChatView: View {
             if model.isStreaming { statusBar }
             inputBar
         }
-        .background(
-            ZStack {
-                Color(.systemBackground)
-                LinearGradient(colors: [.brandPrimary.opacity(0.05), .brandCyan.opacity(0.05)],
-                               startPoint: .top, endPoint: .bottom)
-            }
-            .ignoresSafeArea()
-        )
+        .background(Theme.lightBackground(for: state.site))
         .navigationTitle(model.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) { modelMenu }
-        }
         .task { await model.load() }
     }
 
@@ -61,7 +51,20 @@ struct ChatView: View {
                 Button("刷新历史") { Task { await model.load() } }
             }
         } label: {
-            Image(systemName: "wand.and.stars")
+            HStack(spacing: 4) {
+                Image(systemName: "wand.and.stars")
+                    .font(.system(size: 18))
+                Text(AppConfig.modelLabel(model.model, from: state.site?.chatModels))
+                    .font(.caption2.weight(.medium))
+                    .lineLimit(1)
+                    .frame(maxWidth: 92)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .bold))
+            }
+            .foregroundStyle(Color.brandSecondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(Color(.secondarySystemBackground), in: Capsule())
         }
     }
 
@@ -98,6 +101,7 @@ struct ChatView: View {
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: model.messages.count) { _ in scrollToBottom(proxy) }
             .onChange(of: model.streaming) { _ in scrollToBottom(proxy) }
+            .hideKeyboardOnTap()
         }
     }
 
@@ -174,7 +178,7 @@ struct ChatView: View {
                     Image(systemName: "photo.on.rectangle.angled")
                         .font(.system(size: 22))
                         .foregroundStyle(Color.brandSecondary)
-                        .frame(width: 40, height: 40)
+                        .frame(width: 36, height: 40)
                 }
                 .buttonStyle(PressableStyle(scale: 0.86))
                 .disabled(model.isStreaming)
@@ -188,6 +192,9 @@ struct ChatView: View {
                         pickedItem = nil
                     }
                 }
+
+                // 模型选择（在图片按钮旁边）
+                modelMenu
 
                 TextField("发消息…", text: $draft, axis: .vertical)
                     .lineLimit(1...6)
@@ -384,7 +391,8 @@ struct MessageBubble: View {
         var bits: [String] = []
         if let ms = message.elapsedMs, ms > 0 { bits.append("\(ms / 1000)s") }
         if let t = message.tokens, t > 0 { bits.append("\(t) tok") }
-        if let m = message.model, !m.isEmpty { bits.append(m) }
+        // 模型名只显示在助手消息上，用户气泡保持干净
+        if !message.isUser, let m = message.model, !m.isEmpty { bits.append(m) }
         return bits.joined(separator: " · ")
     }
 }

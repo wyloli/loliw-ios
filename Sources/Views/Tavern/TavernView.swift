@@ -25,11 +25,7 @@ struct TavernView: View {
                 }
                 .padding(16)
             }
-            .background(
-                LinearGradient(colors: [.brandSecondary.opacity(0.07), .brandPrimary.opacity(0.05)],
-                               startPoint: .top, endPoint: .bottom)
-                    .ignoresSafeArea()
-            )
+            .background(Theme.lightBackground(for: state.site))
             .navigationTitle("角色酒馆")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
