@@ -6,6 +6,7 @@ struct SSEFrame {
     var reasoningDelta: String?
     var task: GenTask?
     var imageTask: ImageTask?
+    var imageItem: ImageTaskImage?
     var billing: Billing?
     var errorMessage: String?
     var event: String?
@@ -33,6 +34,8 @@ enum SSEParser {
         if let b = obj["billing"] { f.billing = decode(Billing.self, b) }
         if let t = obj["task"] { f.task = decode(GenTask.self, t) }
         if f.event != nil, let t = obj["task"] { f.imageTask = decode(ImageTask.self, t) }
+        // 酒馆生图 item_done 事件携带单张图片 {image: {image_url, ...}}
+        if let img = obj["image"] { f.imageItem = decode(ImageTaskImage.self, img) }
 
         if let choices = obj["choices"] as? [[String: Any]],
            let delta = choices.first?["delta"] as? [String: Any] {

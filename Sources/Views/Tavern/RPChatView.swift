@@ -7,6 +7,8 @@ struct RPChatView: View {
 
     @EnvironmentObject var state: AppState
     @StateObject private var model: RPChatModel
+    @State private var showImageGen = false
+    @State private var imageGenMessageId = 0
 
     init(conversationId: Int, onExit: (() -> Void)? = nil) {
         self.conversationId = conversationId
@@ -18,6 +20,7 @@ struct RPChatView: View {
         VStack(spacing: 0) {
             messageList
             if model.isStreaming { statusBar }
+            imageGenCard
             inputBar
         }
         .background(rpBackground)
@@ -29,12 +32,55 @@ struct RPChatView: View {
             }
         }
         .task { await model.load() }
+        .sheet(isPresented: $showImageGen) {
+            RPImageGenSheet(messageId: imageGenMessageId) { promptModel, imageModel in
+                Task { await model.startImageGen(messageId: imageGenMessageId,
+                                                 promptModel: promptModel,
+                                                 imageModel: imageModel) }
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: RPChatModel.swipeNotification)) { note in
             if let info = note.userInfo,
                let messageId = info["messageId"] as? Int,
                let index = info["index"] as? Int {
                 Task { await model.swipe(messageId: messageId, index: index) }
             }
+        }
+    }
+
+    // MARK: - 酒馆生图进度卡
+
+    @ViewBuilder private var imageGenCard: some View {
+        if model.imageGenActive || model.imageGenPhase == .error {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    if model.imageGenPhase == .error {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        Text(model.imageGenError ?? "生图失败")
+                            .font(.subheadline)
+                    } else {
+                        ProgressView().controlSize(.small)
+                        Text(model.imageGenPhase == .prompt
+                             ? "正在调用「\(model.imageGenPromptModelName)」生成提示词…"
+                             : "正在调用「\(model.imageGenImageModelName)」绘制插图…")
+                            .font(.subheadline.weight(.medium))
+                        Spacer()
+                        Button("取消") { model.cancelImageGen() }
+                            .font(.caption)
+                            .buttonStyle(PressableStyle(scale: 0.92))
+                    }
+                }
+                if model.imageGenPhase == .image {
+                    ProgressView()
+                        .progressViewStyle(.linear)
+                        .tint(Color.brandGradient)
+                }
+            }
+            .padding(12)
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
         }
     }
 
@@ -123,7 +169,11 @@ struct RPChatView: View {
                                         characterAvatarURL: model.characterAvatarURL,
                                         personaName: model.personaName,
                                         onDelete: { Task { await model.delete(msg) } },
-                                        onRegenerate: { Task { await model.regenerate(msg) } })
+                                        onRegenerate: { Task { await model.regenerate(msg) } },
+                                        onIllustrate: {
+                                            imageGenMessageId = msg.id
+                                            showImageGen = true
+                                        })
                             .id(msg.id)
                             .transition(.opacity.combined(with: .move(edge: .bottom)))
                     }
@@ -183,6 +233,19 @@ struct RPChatView: View {
         VStack(spacing: 0) {
             if let e = model.errorText { errorBanner(e) }
             HStack(alignment: .bottom, spacing: 10) {
+                // 🎨 一键生图（按当前剧情自动写提示词并绘图）
+                Button {
+                    imageGenMessageId = 0
+                    showImageGen = true
+                } label: {
+                    Image(systemName: "paintbrush.pointed.fill")
+                        .font(.system(size: 20))
+                        .foregroundStyle(Color.brandPrimary)
+                        .frame(width: 34, height: 40)
+                }
+                .buttonStyle(PressableStyle(scale: 0.86))
+                .disabled(model.isStreaming || model.imageGenActive)
+
                 // 模型选择 + 重新生成（在输入框旁边）
                 moreMenu
 
@@ -248,6 +311,7 @@ struct RPMessageBubble: View {
     var personaName: String
     var onDelete: (() -> Void)?
     var onRegenerate: (() -> Void)?
+    var onIllustrate: (() -> Void)?
     @State private var viewerImage: URL?
 
     var body: some View {
@@ -257,6 +321,21 @@ struct RPMessageBubble: View {
                 AvatarView(url: characterAvatarURL, fallback: "🎭")
             }
             VStack(alignment: .leading, spacing: 6) {
+                if let imgURL = message.imageURL {
+                    Button { viewerImage = imgURL } label: {
+                        CachedAsyncImage(url: imgURL) { image in
+                            image.resizable().scaledToFit()
+                        } placeholder: {
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(Color.brandSecondary.opacity(0.12))
+                                .frame(width: 220, height: 150)
+                                .overlay(ProgressView())
+                        }
+                        .frame(maxWidth: 250)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                    }
+                    .buttonStyle(PressableStyle(scale: 0.97))
+                }
                 rendered
                 if !message.isUser && message.swipeCount > 1 {
                     swipeRow
@@ -271,6 +350,11 @@ struct RPMessageBubble: View {
             .clipShape(RoundedRectangle(cornerRadius: 18))
             .contextMenu {
                 if !message.isUser {
+                    Button {
+                        onIllustrate?()
+                    } label: {
+                        Label("🎨 按此剧情配图", systemImage: "paintbrush.pointed")
+                    }
                     Button {
                         onRegenerate?()
                     } label: {
@@ -449,6 +533,115 @@ final class RPChatModel: ObservableObject {
         await runStream(APIClient.shared.rpRegenerate(messageId: msg.id, model: modelSelection))
     }
 
+    // MARK: - 酒馆生图（v2.3 官方协议）
+
+    enum RPImageGenPhase { case idle, prompt, image, error }
+
+    @Published var imageGenActive = false
+    @Published var imageGenPhase: RPImageGenPhase = .idle
+    @Published var imageGenPromptModelName = ""
+    @Published var imageGenImageModelName = ""
+    @Published var imageGenError: String?
+    private var imageGenTaskId = 0
+    private var imageGenSeq = 0
+    private var imageGenStreamTask: Task<Void, Never>?
+
+    /// 一键生图：服务端按剧情自动写提示词 → 建生图任务 → 盯进度 → 图片写入剧情线
+    func startImageGen(messageId: Int, promptModel: String, imageModel: String) async {
+        guard !imageGenActive else { return }
+        imageGenSeq += 1
+        let seq = imageGenSeq
+        imageGenTaskId = 0
+        imageGenActive = true
+        imageGenPhase = .prompt
+        imageGenError = nil
+        imageGenPromptModelName = AppState.shared.modelLabel(promptModel, from: AppState.shared.site?.chatModels)
+        imageGenImageModelName = AppState.shared.modelLabel(imageModel, from: AppState.shared.site?.imageModels)
+        do {
+            let r = try await APIClient.shared.rpImageGenerate(
+                conversationId: id, messageId: messageId,
+                promptModel: promptModel, imageModel: imageModel)
+            guard seq == imageGenSeq else { return }
+            imageGenPhase = .image
+            imageGenTaskId = r.task?.id ?? 0
+            if let d = r.diamonds { AppState.shared.updateBalance(d) }
+            await watchImageTask(r.task?.id ?? 0, seq: seq)
+        } catch {
+            guard seq == imageGenSeq else { return }
+            imageGenPhase = .error
+            imageGenError = (error as? APIError)?.message ?? "生图失败"
+        }
+    }
+
+    /// 通过 image_task_run SSE 盯任务进度；中断转轮询
+    private func watchImageTask(_ taskId: Int, seq: Int) async {
+        guard taskId > 0 else {
+            imageGenPhase = .error
+            imageGenError = "任务创建异常"
+            imageGenActive = false
+            return
+        }
+        var needPoll = false
+        do {
+            for try await frame in APIClient.shared.imageTaskRun(taskId) {
+                guard seq == imageGenSeq else { return }
+                if let e = frame.errorMessage {
+                    imageGenPhase = .error
+                    imageGenError = e
+                    imageGenActive = false
+                    return
+                }
+                if frame.event == "item_done", let img = frame.imageItem, let url = img.imageUrl {
+                    // 插图先以临时消息贴进剧情线
+                    if !messages.contains(where: { $0.imageUrl == url }) {
+                        messages.append(RPMessage(id: -Int.random(in: 100_000...999_999),
+                                                  role: "assistant", content: "",
+                                                  imageUrl: url, model: imageGenImageModelName,
+                                                  createdAt: Int(Date().timeIntervalSince1970)))
+                    }
+                }
+                if frame.event == "busy" { needPoll = true; break }
+                if frame.event == "done" || frame.imageTask?.status == "done" { needPoll = false; break }
+                if frame.imageTask?.status == "error" || frame.imageTask?.status == "partial" {
+                    imageGenPhase = .error
+                    imageGenError = frame.imageTask?.error ?? "生图失败，请重试"
+                    imageGenActive = false
+                    return
+                }
+            }
+        } catch {
+            needPoll = true
+        }
+        guard seq == imageGenSeq else { return }
+        if needPoll {
+            // 断连兜底：轮询直到结束
+            for _ in 0..<120 {
+                guard let t = try? await APIClient.shared.imageTaskStatus(taskId) else { break }
+                if t.status == "done" { needPoll = false; break }
+                if t.status == "error" || t.status == "partial" {
+                    imageGenPhase = .error
+                    imageGenError = t.error ?? "生图失败，请重试"
+                    imageGenActive = false
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+        }
+        guard seq == imageGenSeq else { return }
+        if imageGenPhase == .image {
+            imageGenActive = false
+            imageGenPhase = .idle
+            await reloadMessages()
+        }
+    }
+
+    func cancelImageGen() {
+        imageGenSeq += 1
+        imageGenActive = false
+        imageGenPhase = .idle
+        imageGenError = nil
+    }
+
     func send(_ text: String) async {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isStreaming else { return }
@@ -524,5 +717,85 @@ final class RPChatModel: ObservableObject {
             lastAssistantId = messages.last(where: { !$0.isUser })?.id
         }
         await AppState.shared.refreshMe()
+    }
+}
+
+// MARK: - 酒馆生图模型选择弹窗
+
+struct RPImageGenSheet: View {
+    let messageId: Int
+    var onStart: (String, String) -> Void
+
+    @EnvironmentObject var state: AppState
+    @Environment(\.dismiss) private var dismiss
+    @State private var promptModel = ""
+    @State private var imageModel = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Text("先由「提示词模型」根据当前剧情自动撰写画面描述，再交给「生图模型」绘制插图并写入故事线。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Section("模型选择") {
+                    Picker("提示词模型", selection: $promptModel) {
+                        ForEach(state.chatOptions) { opt in
+                            Text(opt.label).tag(opt.selection)
+                        }
+                    }
+                    Picker("生图模型", selection: $imageModel) {
+                        ForEach(state.imageOptions) { opt in
+                            Text(opt.label).tag(opt.selection)
+                        }
+                    }
+                }
+                Section {
+                    HStack {
+                        Text("费用")
+                        Spacer()
+                        Text("提示词按 Token 计费 · 生图 \(state.site?.imageCost ?? 10) 钻石 / 张")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Text("当前余额")
+                        Spacer()
+                        Text(state.user?.diamondText ?? "-")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if state.chatOptions.isEmpty || state.imageOptions.isEmpty {
+                    Section {
+                        Text("当前会员等级暂无可用的模型，请联系管理员或升级会员。")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                    }
+                }
+            }
+            .navigationTitle(messageId > 0 ? "按剧情配图" : "剧情生图")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("开始生图") {
+                        dismiss()
+                        onStart(promptModel, imageModel)
+                    }
+                    .disabled(promptModel.isEmpty || imageModel.isEmpty)
+                }
+            }
+            .onAppear {
+                if promptModel.isEmpty {
+                    promptModel = state.defaultChat
+                }
+                if imageModel.isEmpty {
+                    imageModel = state.defaultImage
+                }
+            }
+        }
+        .presentationDragIndicator(.visible)
     }
 }

@@ -93,8 +93,10 @@ final class ChatModel: ObservableObject {
                 "conversation_id": id,
                 "model": model,
             ]
+            // v2.3 官方协议：先上传图片拿到站内 URL，再随消息发送
             if let d = imageData {
-                body["image"] = "data:image/jpeg;base64," + d.base64EncodedString()
+                let dataUrl = "data:image/jpeg;base64," + d.base64EncodedString()
+                body["image_url"] = try await APIClient.shared.chatImageUpload(dataUrl: dataUrl)
             }
             let stream = APIClient.shared.sse(action: "chat", body: body)
             for try await frame in stream {

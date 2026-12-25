@@ -326,4 +326,33 @@ final class APIClient {
     func rpRegenerate(messageId: Int, model: String) -> AsyncThrowingStream<SSEFrame, Error> {
         sse(action: "rp_regenerate", body: ["message_id": messageId, "model": model])
     }
+
+    // MARK: - 对话发图（v2.3 官方协议：先上传拿 URL，再随消息发送）
+
+    func chatImageUpload(dataUrl: String) async throws -> String {
+        struct R: Decodable { var ok: Bool?; var imageUrl: String?; var error: String? }
+        let r = try await call("chat_image_upload", method: "POST",
+                              body: ["data": dataUrl], as: R.self)
+        guard let url = r.imageUrl, !url.isEmpty else { throw APIError("图片上传失败") }
+        return url
+    }
+
+    // MARK: - 酒馆生图（服务端按剧情自动写提示词并建任务）
+
+    struct RPImageGenerateResult: Decodable {
+        var ok: Bool?
+        var task: ImageTask?
+        var prompt: String?
+        var diamonds: Double?
+    }
+
+    func rpImageGenerate(conversationId: Int, messageId: Int,
+                         promptModel: String, imageModel: String) async throws -> RPImageGenerateResult {
+        try await call("rp_image_generate", method: "POST", body: [
+            "conversation_id": conversationId,
+            "message_id": messageId,
+            "model": promptModel,
+            "image_model": imageModel,
+        ], as: RPImageGenerateResult.self)
+    }
 }
