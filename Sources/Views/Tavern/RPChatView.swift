@@ -33,10 +33,12 @@ struct RPChatView: View {
         }
         .task { await model.load() }
         .sheet(isPresented: $showImageGen) {
-            RPImageGenSheet(messageId: imageGenMessageId) { promptModel, imageModel in
+            RPImageGenSheet(messageId: imageGenMessageId) { promptModel, imageModel, styleText, styleLabel in
                 Task { await model.startImageGen(messageId: imageGenMessageId,
                                                  promptModel: promptModel,
-                                                 imageModel: imageModel) }
+                                                 imageModel: imageModel,
+                                                 styleText: styleText,
+                                                 styleLabel: styleLabel) }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: RPChatModel.swipeNotification)) { note in
@@ -70,6 +72,11 @@ struct RPChatView: View {
                             .font(.caption)
                             .buttonStyle(PressableStyle(scale: 0.92))
                     }
+                }
+                if !model.imageGenStyleName.isEmpty {
+                    Text("🎨 风格：\(model.imageGenStyleName)")
+                        .font(.caption)
+                        .foregroundStyle(Color.brandPrimary)
                 }
                 if model.imageGenPhase == .image {
                     ProgressView()
@@ -541,13 +548,15 @@ final class RPChatModel: ObservableObject {
     @Published var imageGenPhase: RPImageGenPhase = .idle
     @Published var imageGenPromptModelName = ""
     @Published var imageGenImageModelName = ""
+    @Published var imageGenStyleName = ""
     @Published var imageGenError: String?
     private var imageGenTaskId = 0
     private var imageGenSeq = 0
     private var imageGenStreamTask: Task<Void, Never>?
 
     /// 一键生图：服务端按剧情自动写提示词 → 建生图任务 → 盯进度 → 图片写入剧情线
-    func startImageGen(messageId: Int, promptModel: String, imageModel: String) async {
+    func startImageGen(messageId: Int, promptModel: String, imageModel: String,
+                       styleText: String = "", styleLabel: String = "") async {
         guard !imageGenActive else { return }
         imageGenSeq += 1
         let seq = imageGenSeq
@@ -557,10 +566,12 @@ final class RPChatModel: ObservableObject {
         imageGenError = nil
         imageGenPromptModelName = AppConfig.modelLabel(promptModel, from: AppState.shared.site?.chatModels)
         imageGenImageModelName = AppConfig.modelLabel(imageModel, from: AppState.shared.site?.imageModels)
+        imageGenStyleName = styleLabel
         do {
             let r = try await APIClient.shared.rpImageGenerate(
                 conversationId: id, messageId: messageId,
-                promptModel: promptModel, imageModel: imageModel)
+                promptModel: promptModel, imageModel: imageModel,
+                style: styleText)
             guard seq == imageGenSeq else { return }
             imageGenPhase = .image
             imageGenTaskId = r.task?.id ?? 0
@@ -720,16 +731,69 @@ final class RPChatModel: ObservableObject {
     }
 }
 
-// MARK: - 酒馆生图模型选择弹窗
+// MARK: - 酒馆生图风格（与 Web 端 imageStyles 对齐）
+
+struct RPImageStyle: Identifiable {
+    let key: String
+    let label: String
+    let prompt: String
+}
+
+let rpImageStyles: [RPImageStyle] = [
+    RPImageStyle(key: "", label: "不指定", prompt: ""),
+    RPImageStyle(key: "realistic", label: "写实", prompt: "写实摄影风格，真实人物比例与皮肤质感，自然光影，浅景深，高清细节"),
+    RPImageStyle(key: "anime", label: "动漫", prompt: "日式动画风格，干净线条，鲜明色彩，赛璐璐上色，动画截图质感"),
+    RPImageStyle(key: "2d", label: "二次元", prompt: "二次元插画风格，精致五官，大眼睛，柔和渐变上色，萌系唯美"),
+    RPImageStyle(key: "jp_illust", label: "日系插画", prompt: "日系轻小说插画风，细腻笔触，柔和光效，唯美氛围"),
+    RPImageStyle(key: "guofeng", label: "国风古韵", prompt: "中国传统国风，工笔重彩，含蓄雅致，古典服饰与意境"),
+    RPImageStyle(key: "ink", label: "水墨丹青", prompt: "中国水墨写意风格，墨色晕染，留白构图，淡雅宣纸质感"),
+    RPImageStyle(key: "cyberpunk", label: "赛博朋克", prompt: "赛博朋克风格，霓虹灯，雨后街巷，高科技低生活，冷暖对比光"),
+    RPImageStyle(key: "steampunk", label: "蒸汽朋克", prompt: "蒸汽朋克风格，黄铜机械，齿轮管道，复古工业质感"),
+    RPImageStyle(key: "fantasy", label: "奇幻魔法", prompt: "奇幻魔法风格，发光符文，神秘生物，绚烂魔法光效"),
+    RPImageStyle(key: "scifi", label: "科幻未来", prompt: "科幻未来风格，太空舱与全息界面，冷色调金属质感，宏大世界观"),
+    RPImageStyle(key: "oil", label: "油画质感", prompt: "古典油画质感，厚涂笔触，丰富色彩层次，画布肌理"),
+    RPImageStyle(key: "watercolor", label: "水彩手绘", prompt: "水彩手绘风，通透色彩，柔和晕染，纸张纹理"),
+    RPImageStyle(key: "pixel", label: "像素艺术", prompt: "像素艺术风格，8-bit 与 16-bit 点阵，复古游戏画面"),
+    RPImageStyle(key: "3d", label: "3D 渲染", prompt: "3D 渲染风格，柔和全局光照，精细材质，立体层次感"),
+    RPImageStyle(key: "pixar", label: "皮克斯动画", prompt: "皮克斯 3D 动画风格，圆润造型，夸张表情，温暖明亮光影"),
+    RPImageStyle(key: "cinematic", label: "电影质感", prompt: "电影画面质感，宽银幕构图，戏剧性布光，景深与胶片颗粒"),
+    RPImageStyle(key: "gothic", label: "暗黑哥特", prompt: "暗黑哥特风格，深邃阴影，华丽暗色服饰，神秘压抑氛围"),
+    RPImageStyle(key: "healing", label: "清新治愈", prompt: "清新治愈系，柔和马卡龙色调，明亮通透，温暖日常氛围"),
+    RPImageStyle(key: "film", label: "复古胶片", prompt: "复古胶片摄影，轻微颗粒与漏光，怀旧色调，柔焦"),
+    RPImageStyle(key: "makoto", label: "新海诚光影", prompt: "新海诚动画电影风格，极致天空云层与光斑，细腻青春氛围"),
+    RPImageStyle(key: "concept", label: "厚涂概念图", prompt: "数字厚涂概念艺术，强烈光影对比，细节丰富，游戏原画质感"),
+]
+
+// MARK: - 酒馆生图模型与风格选择弹窗
 
 struct RPImageGenSheet: View {
     let messageId: Int
-    var onStart: (String, String) -> Void
+    var onStart: (String, String, String, String) -> Void  // promptModel, imageModel, styleText, styleLabel
 
     @EnvironmentObject var state: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var promptModel = ""
     @State private var imageModel = ""
+    @State private var styleKey = ""
+    @State private var customStyle = ""
+
+    private var styleText: String {
+        var parts: [String] = []
+        let picked = rpImageStyles.first { $0.key == styleKey }
+        if let p = picked, !p.prompt.isEmpty { parts.append(p.prompt) }
+        let extra = customStyle.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !extra.isEmpty { parts.append(extra) }
+        return parts.joined(separator: "；")
+    }
+
+    private var styleLabel: String {
+        var parts: [String] = []
+        let picked = rpImageStyles.first { $0.key == styleKey }
+        if let p = picked, !p.key.isEmpty { parts.append(p.label) }
+        let extra = customStyle.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !extra.isEmpty { parts.append(extra) }
+        return parts.joined(separator: " + ")
+    }
 
     var body: some View {
         NavigationStack {
@@ -750,6 +814,36 @@ struct RPImageGenSheet: View {
                             Text(opt.label).tag(opt.selection)
                         }
                     }
+                }
+                Section {
+                    Text("生图风格（点选后自动加入提示词）")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 8)], spacing: 8) {
+                        ForEach(rpImageStyles) { s in
+                            Button {
+                                styleKey = s.key
+                            } label: {
+                                Text(s.label)
+                                    .font(.caption)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 7)
+                                    .frame(maxWidth: .infinity)
+                                    .background(
+                                        Capsule().fill(styleKey == s.key
+                                                       ? AnyShapeStyle(Color.brandGradient)
+                                                       : AnyShapeStyle(Color(.tertiarySystemFill)))
+                                    )
+                                    .foregroundStyle(styleKey == s.key ? .white : Color.primary)
+                            }
+                            .buttonStyle(PressableStyle(scale: 0.94))
+                        }
+                    }
+                }
+                Section {
+                    TextField("自定义风格补充（可选，可与上方风格叠加）", text: $customStyle, axis: .vertical)
+                        .lineLimit(1...4)
                 }
                 Section {
                     HStack {
@@ -782,18 +876,14 @@ struct RPImageGenSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("开始生图") {
                         dismiss()
-                        onStart(promptModel, imageModel)
+                        onStart(promptModel, imageModel, styleText, styleLabel)
                     }
                     .disabled(promptModel.isEmpty || imageModel.isEmpty)
                 }
             }
             .onAppear {
-                if promptModel.isEmpty {
-                    promptModel = state.defaultChat
-                }
-                if imageModel.isEmpty {
-                    imageModel = state.defaultImage
-                }
+                if promptModel.isEmpty { promptModel = state.defaultChat }
+                if imageModel.isEmpty { imageModel = state.defaultImage }
             }
         }
         .presentationDragIndicator(.visible)

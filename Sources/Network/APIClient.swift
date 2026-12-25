@@ -347,12 +347,16 @@ final class APIClient {
     }
 
     func rpImageGenerate(conversationId: Int, messageId: Int,
-                         promptModel: String, imageModel: String) async throws -> RPImageGenerateResult {
-        try await call("rp_image_generate", method: "POST", body: [
+                         promptModel: String, imageModel: String,
+                         style: String = "") async throws -> RPImageGenerateResult {
+        var body: [String: Any] = [
             "conversation_id": conversationId,
             "message_id": messageId,
             "model": promptModel,
             "image_model": imageModel,
-        ], as: RPImageGenerateResult.self)
+        ]
+        if !style.isEmpty { body["style"] = style }
+        return try await call("rp_image_generate", method: "POST", body: body,
+                              as: RPImageGenerateResult.self)
     }
 }
