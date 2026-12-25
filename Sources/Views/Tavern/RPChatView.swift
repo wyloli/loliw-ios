@@ -555,8 +555,8 @@ final class RPChatModel: ObservableObject {
         imageGenActive = true
         imageGenPhase = .prompt
         imageGenError = nil
-        imageGenPromptModelName = AppState.shared.modelLabel(promptModel, from: AppState.shared.site?.chatModels)
-        imageGenImageModelName = AppState.shared.modelLabel(imageModel, from: AppState.shared.site?.imageModels)
+        imageGenPromptModelName = AppConfig.modelLabel(promptModel, from: state.site?.chatModels)
+        imageGenImageModelName = AppConfig.modelLabel(imageModel, from: state.site?.imageModels)
         do {
             let r = try await APIClient.shared.rpImageGenerate(
                 conversationId: id, messageId: messageId,

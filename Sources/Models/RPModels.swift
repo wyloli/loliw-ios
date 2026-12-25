@@ -47,11 +47,12 @@ struct RPConversation: Codable, Identifiable {
     var avatarURL: URL? { AppConfig.resolveAsset(charAvatar) }
 }
 
-/// 酒馆消息（rp_session.messages，含滑动重生候选）
+/// 酒馆消息（rp_session.messages，含滑动重生候选与生图插图）
 struct RPMessage: Codable, Identifiable {
     var id: Int
     var role: String?
     var content: String?
+    var imageUrl: String?
     var model: String?
     var swipes: [String]?
     var swipeIndex: Int?
@@ -61,6 +62,7 @@ struct RPMessage: Codable, Identifiable {
 
     var isUser: Bool { role == "user" }
     var swipeCount: Int { max(1, swipes?.count ?? 1) }
+    var imageURL: URL? { AppConfig.resolveAsset(imageUrl) }
 }
 
 /// 用户人设（rp_persona_get / rp_persona_save）
