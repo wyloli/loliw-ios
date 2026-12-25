@@ -737,6 +737,7 @@ struct RPImageStyle: Identifiable {
     let key: String
     let label: String
     let prompt: String
+    var id: String { key }
 }
 
 let rpImageStyles: [RPImageStyle] = [
